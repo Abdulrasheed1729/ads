@@ -58,7 +58,7 @@ reverse_complement(const std::string_view& sequence)
         rev_comp += complements[base];
     }
 
-    std::reverse(rev_comp.begin(), rev_comp.end());
+    std::ranges::reverse(rev_comp);
 
     return rev_comp;
 }
@@ -255,7 +255,7 @@ main()
 
         for (auto oc: occ) {
             std::println("Occurrence: {}", text.substr(oc, pattern.length()));
-            ADS_ASSERT(text.substr(oc, pattern.length()) == pattern, "not corrent occurence");
+            ADS_ASSERT(text.substr(oc, pattern.length()) == pattern, "not correct occurrence");
         }
     }
 
@@ -318,7 +318,24 @@ main()
 
         for (auto oc: occ) {
             std::println("Occurrence at {}: {}", oc,  text.substr(oc, pattern.length()));
-            ADS_ASSERT(text.substr(oc, pattern.length()) == pattern, "not corrent occurence");
+            ADS_ASSERT(text.substr(oc, pattern.length()) == pattern, "not correct occurrence");
+        }
+    }
+
+    {
+        std::string text = "GCTACGATCTAGAATCTA";
+        std::string pattern = "TCTA";
+        std::string alphabet = "ACGT";
+
+        auto index = Ordered_Kmer_Index(text, 2);
+        auto occ = kmer_index_query(pattern,
+                 text,
+                 index);
+        std::println("Occurrences at: {}", occ);
+
+        for (auto oc: occ) {
+            std::println("Occurrence at {}: {}", oc,  text.substr(oc, pattern.length()));
+            ADS_ASSERT(text.substr(oc, pattern.length()) == pattern, "not correct occurrence");
         }
     }
 

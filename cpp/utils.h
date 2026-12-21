@@ -371,5 +371,73 @@ boyer_moore_search(const std::string& pattern,
     return occurrences;
 }
 
+class Ordered_Kmer_Index
+{
+public:
+    explicit Ordered_Kmer_Index(const std::string& text, const size_t k)
+    {
+        this->k = k;
+
+        for (size_t i = 0; i < text.length() - k + 1; ++i)
+        {
+            index.emplace_back(text.substr(i, k), static_cast<int32_t>(i));
+        }
+
+        std::ranges::sort(index,
+                          [](const auto& a, const auto& b)
+                          {
+                              return a.first < b.first;
+                          });
+    }
+
+    [[nodiscard]] std::vector<size_t> query(const std::string& pattern) const
+    {
+        auto kmer = pattern.substr(0, k);
+        // insertion point
+        auto const it = std::ranges::lower_bound(index,
+                                                 std::pair{kmer, -1},
+                                                 [](auto& a, auto& b)
+                                                 {
+                                                     return a.first < b.first;
+                                                 });
+        std::vector<size_t> hits{};
+
+        auto i = static_cast<size_t>(std::distance(index.begin(), it));
+        while (i < index.size())
+        {
+            if (index[i].first != kmer) { break; }
+            hits.push_back(static_cast<size_t>(index[i].second));
+            i += 1;
+        }
+
+        return hits;
+    }
+
+    [[nodiscard]] size_t get_k() const { return k; }
+
+private:
+    std::vector<std::pair<std::string, int32_t>> index{};
+    size_t k;
+};
+
+inline
+std::vector<size_t>
+kmer_index_query(const std::string& pattern,
+                 const std::string& text,
+                 const Ordered_Kmer_Index& index)
+{
+    auto const k = index.get_k();
+    std::vector<size_t> offsets{};
+
+    for (auto i : index.query(pattern))
+    {
+        if (pattern.substr(k) == text.substr(i + k, pattern.size() - k))
+        {
+            offsets.push_back(i);
+        }
+    }
+
+    return offsets;
+}
 
 #endif //ADS_UTILS_H
