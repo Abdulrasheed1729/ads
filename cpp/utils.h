@@ -5,16 +5,19 @@
 #ifndef ADS_UTILS_H
 #define ADS_UTILS_H
 #include <iostream>
+#include <algorithm>
 #include <random>
+#include <tuple>
 #include <source_location>
 #include <string_view>
+#include <unordered_map>
 
-inline auto
-ads_assert(
-    const bool condition,
-    const std::string_view message,
-    const std::source_location& location = std::source_location::current()
-) -> void
+inline
+void
+ads_assert(const bool condition,
+           const std::string_view message,
+           const std::source_location& location = std::source_location::current()
+)
 {
     if (not condition) [[unlikely]]
     {
@@ -26,7 +29,9 @@ ads_assert(
 
 #define ADS_ASSERT(condition, message) ads_assert(condition, message)
 
-inline auto get_random_from_str(const std::string_view& str) -> char
+inline
+char
+get_random_from_str(const std::string_view& str)
 {
     ADS_ASSERT(!str.empty(), "cannot generate random string from an empty string");
     std::mt19937 generator(std::random_device{}());
@@ -35,7 +40,9 @@ inline auto get_random_from_str(const std::string_view& str) -> char
     return str[idx(generator)];
 }
 
-inline auto strip_whitespace(std::string_view str_v) -> std::string_view
+inline
+std::string_view
+strip_whitespace(std::string_view str_v)
 {
     constexpr std::string_view whitespace = " \r\n\t\f\v";
 
@@ -53,12 +60,16 @@ inline auto strip_whitespace(std::string_view str_v) -> std::string_view
     return str_v;
 }
 
-inline auto phred33_to_q(unsigned char const qual) -> int
+inline
+int
+phred33_to_q(unsigned char const qual)
 {
     return qual - 33;
 }
 
-inline auto compute_z_array(const std::string_view str) -> std::vector<size_t>
+inline
+std::vector<size_t>
+compute_z_array(const std::string_view str)
 {
     ADS_ASSERT(!str.empty(), "Cannot compute z-array for an empty string");
 
@@ -126,5 +137,239 @@ inline auto compute_z_array(const std::string_view str) -> std::vector<size_t>
 
     return z_array;
 }
+
+inline
+std::unordered_map<unsigned char, std::vector<size_t>>
+generate_bad_character_table(const std::string_view str,
+                             const std::string_view alphabet)
+{
+    std::unordered_map<unsigned char, std::vector<size_t>> table{};
+    table.reserve(alphabet.length());
+
+    for (size_t i = str.length(); i > 0; --i)
+    {
+        table[str[i - 1]].push_back(i - 1);
+    }
+
+    return table;
+}
+
+inline
+std::vector<std::vector<size_t>>
+generate_dense_bad_character_rule_table(const std::string& pattern,
+                                        std::unordered_map<unsigned char, size_t> map)
+{
+    std::vector<std::vector<size_t>> table;
+    table.reserve(pattern.length());
+    std::vector<size_t> nxt(map.size(), 0);
+
+    for (size_t i = 0; i < pattern.length(); ++i)
+    {
+        const auto c = pattern[i];
+        ADS_ASSERT(map.contains(c), "character must be from the alphabet");
+        table.push_back(nxt);
+        nxt[map[c]] = i + 1;
+    }
+
+    return table;
+}
+
+inline
+std::vector<size_t>
+compute_n_array(std::string str)
+{
+    std::ranges::reverse(str);
+    auto rev_z_values = compute_z_array(str);
+    std::ranges::reverse(rev_z_values);
+    return rev_z_values;
+}
+
+inline
+std::vector<size_t>
+compute_big_l_prime(const std::string_view pattern, const std::vector<size_t>& n_array)
+{
+    const auto n = pattern.length();
+    std::vector<size_t> Lprime(n, 0);
+
+    for (size_t j = 0; j < n - 1; ++j)
+    {
+        auto i = n - n_array[j];
+        if (i < n) { Lprime[i] = j + 1; }
+    }
+
+    return Lprime;
+}
+
+inline
+std::vector<size_t>
+compute_big_l_array(const std::string_view pattern, const std::vector<size_t>& l_prime)
+{
+    const auto n = pattern.length();
+    std::vector<size_t> l(n, 0);
+
+    l[1] = l_prime[1];
+
+    for (size_t i = 2; i < n; ++i)
+    {
+        l[i] = std::max(l[i - 1], l_prime[i]);
+    }
+
+    return l;
+}
+
+inline
+std::vector<size_t>
+compute_small_l_prime(const std::vector<size_t>& n_array)
+{
+    const auto n = n_array.size();
+    std::vector<size_t> l_prime(n, 0);
+
+    for (size_t i = 0; i < n; ++i)
+    {
+        // prefix matching a suffix
+        if (n_array[i] == i + 1)
+        {
+            l_prime[n - i - 1] = i + 1;
+        }
+    }
+
+    for (std::ptrdiff_t i = static_cast<std::ptrdiff_t>(n) - 2; i >= 0; --i)
+    {
+        // prefix matching a suffix
+        if (l_prime[i] == 0)
+        {
+            l_prime[i] = l_prime[i + 1];
+        }
+    }
+
+    return l_prime;
+}
+
+inline
+std::tuple<std::vector<size_t>, std::vector<size_t>, std::vector<size_t>>
+compute_good_suffix_table(const std::string& pattern)
+{
+    auto n_array = compute_n_array(pattern);
+    auto big_l_prime = compute_big_l_prime(pattern, n_array);
+    auto big_l_array = compute_big_l_array(pattern, big_l_prime);
+    auto small_l_prime = compute_small_l_prime(n_array);
+
+    return {big_l_prime, big_l_array, small_l_prime};
+}
+
+inline
+size_t
+good_suffix_mismatch(size_t i,
+                     const std::vector<size_t>& big_l_prime,
+                     const std::vector<size_t>& small_l_prime)
+{
+    const auto length = big_l_prime.size();
+    ADS_ASSERT(i < length, "i must be less than |L'(i)|");
+    if (i == length - 1) { return 0; }
+
+    i += 1;
+
+    if (big_l_prime[i] > 0)
+    {
+        return length - big_l_prime[i];
+    }
+
+    return length - small_l_prime[i];
+}
+
+inline
+size_t
+good_suffix_match(const std::vector<size_t>& small_l_prime)
+{
+    return small_l_prime.size() - small_l_prime[1];
+}
+
+class Boyer_Moore_Preprocessor
+{
+public:
+    explicit Boyer_Moore_Preprocessor(const std::string& pattern, std::string& alphabet)
+    {
+        for (size_t i = 0; i < alphabet.length(); ++i)
+        {
+            alphabet_map.emplace(alphabet[i], i);
+        }
+        auto [_, L, lp] = compute_good_suffix_table(pattern);
+        big_l = L;
+        small_l_prime = lp;
+        bad_character_table = generate_dense_bad_character_rule_table(pattern, alphabet_map);
+    }
+
+    size_t bad_character_rule(size_t i, unsigned char c) const
+    {
+        ADS_ASSERT(alphabet_map.contains(c), "c must be in alphabet");
+        ADS_ASSERT(i < bad_character_table.size(), "i must be less than |Bad Character Table|");
+        auto const ci = alphabet_map.at(c);
+        return i - (bad_character_table[i][ci] - 1);
+    }
+
+    [[nodiscard]] size_t good_suffix_rule(size_t i) const
+    {
+        const auto length = big_l.size();
+        ADS_ASSERT(i < length, "i must be less than |L(i)|");
+        if (i == length - 1) { return 0; }
+
+        i += 1;
+        if (big_l[i] > 0)
+        {
+            return length - big_l[i];
+        }
+
+        return length - small_l_prime[i];
+    }
+
+    [[nodiscard]] size_t match_skip() const
+    {
+        return small_l_prime.size() - small_l_prime[1];
+    }
+
+private:
+    std::vector<size_t> big_l, small_l_prime;
+    std::vector<std::vector<size_t>> bad_character_table;
+    std::unordered_map<unsigned char, size_t> alphabet_map;
+};
+
+inline
+std::vector<size_t>
+boyer_moore_search(const std::string& pattern,
+                   const Boyer_Moore_Preprocessor& preprocessor,
+                   const std::string& text)
+{
+    // current index
+    size_t i = 0;
+    std::vector<size_t> occurrences;
+
+    while (i < text.length() - pattern.length() + 1)
+    {
+        size_t shift = 1;
+        bool mismatched = false;
+
+        for (std::ptrdiff_t j = static_cast<std::ptrdiff_t>(pattern.length()) - 1; j >= 0; --j)
+        {
+            if (pattern[j] != text[i + j])
+            {
+                auto bad_character_skip = preprocessor.bad_character_rule(j, text[i + j]);
+                auto good_suffix_rule_skip = preprocessor.good_suffix_rule(j);
+                shift = std::max({bad_character_skip, good_suffix_rule_skip, shift});
+                mismatched = true;
+                break;
+            }
+        }
+
+        if (not mismatched)
+        {
+            occurrences.push_back(i);
+            auto good_suffix_rule_skip = preprocessor.match_skip();
+            shift = std::max(shift, good_suffix_rule_skip);
+        }
+        i += shift;
+    }
+    return occurrences;
+}
+
 
 #endif //ADS_UTILS_H

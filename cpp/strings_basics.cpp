@@ -8,7 +8,9 @@
 
 #include "utils.h"
 
-static auto generate_dna_sequence(const size_t& n) -> std::string
+static
+std::string
+generate_dna_sequence(const size_t& n)
 {
     std::string result = {};
     result.reserve(n);
@@ -21,7 +23,9 @@ static auto generate_dna_sequence(const size_t& n) -> std::string
     return result;
 }
 
-static auto longest_common_prefix(const std::string_view& str1, const std::string_view& str2) -> std::string
+static
+std::string
+longest_common_prefix(const std::string_view& str1, const std::string_view& str2)
 {
     size_t i = 0;
 
@@ -35,7 +39,9 @@ static auto longest_common_prefix(const std::string_view& str1, const std::strin
     return std::string{str1.substr(0, i)};
 }
 
-static auto reverse_complement(const std::string_view& sequence) -> std::string
+static
+std::string
+reverse_complement(const std::string_view& sequence)
 {
     std::string rev_comp{};
     rev_comp.reserve(sequence.size());
@@ -57,7 +63,9 @@ static auto reverse_complement(const std::string_view& sequence) -> std::string
     return rev_comp;
 }
 
-static auto read_genome(const std::string& filename) -> std::string
+static
+std::string
+read_genome(const std::string& filename)
 {
     std::ifstream input_file(filename);
     ADS_ASSERT(input_file.is_open(), "File must be opened");
@@ -71,8 +79,11 @@ static auto read_genome(const std::string& filename) -> std::string
     return genome_sequence;
 }
 
-static auto generate_reads_from_genome(const std::string_view& genome, const size_t num_of_reads,
-                                       const size_t read_length) -> std::vector<std::string>
+static
+std::vector<std::string>
+generate_reads_from_genome(const std::string_view& genome,
+                           const size_t num_of_reads,
+                           const size_t read_length)
 {
     std::vector<std::string> reads = {};
 
@@ -86,7 +97,9 @@ static auto generate_reads_from_genome(const std::string_view& genome, const siz
     return reads;
 }
 
-static auto read_fastq(const std::string& filename) -> std::vector<std::tuple<std::string, std::string>>
+static
+std::vector<std::tuple<std::string, std::string>>
+read_fastq(const std::string& filename)
 {
     std::ifstream input_file(filename);
     ADS_ASSERT(input_file.is_open(), "File must be opened");
@@ -115,7 +128,10 @@ static auto read_fastq(const std::string& filename) -> std::vector<std::tuple<st
     return reads;
 }
 
-static auto naive(const std::string_view& pattern, const std::string_view& text) -> std::vector<size_t>
+static
+std::vector<size_t>
+naive(const std::string_view& pattern,
+      const std::string_view& text)
 {
     std::vector<size_t> occurrences = {};
 
@@ -136,7 +152,8 @@ static auto naive(const std::string_view& pattern, const std::string_view& text)
     return occurrences;
 }
 
-auto main() -> int
+int
+main()
 {
     auto dna1 = generate_dna_sequence(5);
     auto dna2 = generate_dna_sequence(5);
@@ -148,11 +165,11 @@ auto main() -> int
 
     std::println("Longest common prefix: {}", longest_common_prefix(dna1, dna2));
 
-    auto genome = read_genome("../data/lambda_virus.fa");
+    auto genome = read_genome("data/lambda_virus.fa");
     std::println("Genome: {}", genome);
 
     {
-        auto reads = read_fastq("../data/SRR835775_1.first1000.fastq");
+        auto reads = read_fastq("data/SRR835775_1.first1000.fastq");
 
         for (auto [sequence, quality] : reads)
         {
@@ -174,9 +191,9 @@ auto main() -> int
 
     // naive search with real reads (phix) using the raw read
     {
-        const auto phix_genome = read_genome("../data/phix.fa");
+        const auto phix_genome = read_genome("data/phix.fa");
         size_t num_matched = 0;
-        const auto phix_reads = read_fastq("../data/ERR266411_1.first1000.fastq");
+        const auto phix_reads = read_fastq("data/ERR266411_1.first1000.fastq");
 
         for (auto& [read, _] : phix_reads)
         {
@@ -190,9 +207,9 @@ auto main() -> int
 
     // naive search with real reads (phix) using the raw read and with the reverse complement
     {
-        const auto phix_genome = read_genome("../data/phix.fa");
+        const auto phix_genome = read_genome("data/phix.fa");
         size_t num_matched = 0;
-        const auto phix_reads = read_fastq("../data/ERR266411_1.first1000.fastq");
+        const auto phix_reads = read_fastq("data/ERR266411_1.first1000.fastq");
 
         for (auto& [read, _] : phix_reads)
         {
@@ -206,9 +223,103 @@ auto main() -> int
         std::println("{}/{} phix_reads matched exactly", num_matched, phix_reads.size());
     }
 
+    // z-values array
     {
         std::string str = "abracadabra";
-        std::print("z-values for {} are {}", str, compute_z_array(str));
+        std::println("z-values for {} are {}", str, compute_z_array(str));
+    }
+
+    {
+        std::string str = "abacbabc";
+        std::string alp = "abcd";
+        auto n_array = compute_n_array(str);
+        auto big_l_prime = compute_big_l_prime(str, n_array);
+        auto big_l_array = compute_big_l_array(str, big_l_prime);
+        auto small_l_prime = compute_small_l_prime(n_array);
+        std::println("Bad character table: {}", generate_bad_character_table(str, alp));
+        std::println("N-array: {}", n_array);
+        std::println("L'-array: {}", big_l_prime);
+        std::println("L-array: {}", big_l_array);
+        std::println("l'-array: {}", small_l_prime);
+        std::println("Good suffix table: {}", compute_good_suffix_table(str));
+    }
+
+    {
+        std::string text = "haystack needle haystack";
+        std::string pattern = "needle";
+        std::string alphabet = "abcdefghijklmnopqrstuvwxyz";
+
+        auto preprocessor = Boyer_Moore_Preprocessor(pattern, alphabet);
+        auto occ = boyer_moore_search(pattern, preprocessor, text);
+        std::println("Occurrences at: {}", occ);
+
+        for (auto oc: occ) {
+            std::println("Occurrence: {}", text.substr(oc, pattern.length()));
+            ADS_ASSERT(text.substr(oc, pattern.length()) == pattern, "not corrent occurence");
+        }
+    }
+
+    /*  Bad character rule example
+
+        GCTAGCTC
+         / |
+        TCAA
+         2 -skips
+    */
+    {
+        std::string text = "GCTAGCTC";
+        std::string pattern = "TCAA";
+        std::string alphabet = "ACGT";
+
+        auto preprocessor = Boyer_Moore_Preprocessor(pattern, alphabet);
+        std::println("BCT: {}", preprocessor.bad_character_rule(2, 'T'));
+    }
+
+    /*  Good suffix rule example
+
+        GCTAGCTC
+         |||
+        ACTA
+        3 - skips
+    */
+    {
+        std::string text = "GCTAGCTC";
+        std::string pattern = "ACTA";
+        std::string alphabet = "ACGT";
+
+        auto preprocessor = Boyer_Moore_Preprocessor(pattern, alphabet);
+        std::println("GSR: {}", preprocessor.good_suffix_rule(0));
+    }
+
+    /*  Match skip rule example
+
+        ACACGCTC
+        ||||
+        ACAC
+        2 - skips
+    */
+    {
+        std::string text = "ACACGCTC";
+        std::string pattern = "ACAC";
+        std::string alphabet = "ACGT";
+
+        auto preprocessor = Boyer_Moore_Preprocessor(pattern, alphabet);
+        std::println("GSR: {}", preprocessor.match_skip());
+    }
+
+    {
+        std::string text = "GCTACGATCTAGAATCTA";
+        std::string pattern = "TCTA";
+        std::string alphabet = "ACGT";
+
+        auto preprocessor = Boyer_Moore_Preprocessor(pattern, alphabet);
+        auto occ = boyer_moore_search(pattern, preprocessor, text);
+        std::println("Occurrences at: {}", occ);
+
+        for (auto oc: occ) {
+            std::println("Occurrence at {}: {}", oc,  text.substr(oc, pattern.length()));
+            ADS_ASSERT(text.substr(oc, pattern.length()) == pattern, "not corrent occurence");
+        }
     }
 
     return 0;
